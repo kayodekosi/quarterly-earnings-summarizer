@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quarterly Earnings Summarizer</title>
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}h1{font-size:1.4rem}.note{color:#666;font-size:.9rem}
+#log{border:1px solid #ddd;border-radius:8px;padding:1rem;min-height:200px;margin:1rem 0;white-space:pre-wrap}.q{font-weight:600;margin-top:.8rem}
+form{display:flex;gap:.5rem}input{flex:1;padding:.6rem;border:1px solid #ccc;border-radius:6px}button{padding:.6rem 1rem;border:0;border-radius:6px;background:#0d7377;color:#fff}
+footer{color:#999;font-size:.8rem;margin-top:2rem;text-align:center}</style></head>
+<body><h1>Quarterly Earnings Summarizer</h1><p class="note">Proposed project - starter code. Answers come only from the loaded documents.</p>
+<div id="log"></div><form id="f"><input id="q" placeholder="Explain Quarterly Earnings Summarizer in simple words" autocomplete="off"><button>Ask</button></form>
+<footer>&copy; 2026 Kayode Okosi</footer>
+<script>
+const log = document.getElementById('log'), q = document.getElementById('q');
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault(); const question = q.value.trim(); if (!question) return; q.value = '';
+  const d = document.createElement('div'); d.className = 'q'; d.textContent = question; log.append(d);
+  const a = document.createElement('div'); a.textContent = '...'; log.append(a);
+  try { const r = await fetch('/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) }); const j = await r.json();
+    a.textContent = (j.answer || j.detail || 'No answer') + (j.sources && j.sources.length ? '\nSources: ' + j.sources.map(s => s.source || s.id).join(', ') : ''); }
+  catch (err) { a.textContent = 'Request failed.'; }
+};
+</script></body></html>

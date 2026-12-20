@@ -1,0 +1,75 @@
+# Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
+# Docker Swarm stack: ./scripts/deploy-swarm.sh   (or: docker stack deploy -c docker-stack.yml quarterly-earnings-summarizer)
+version: "3.8"
+services:
+  app:
+    image: ghcr.io/your-github-user/quarterly-earnings-summarizer:latest
+    environment:
+      - DATABASE_URL_FILE=/run/secrets/database_url
+      - LLM_BASE_URL=https://openrouter.ai/api/v1
+      - LLM_MODEL=openai/gpt-4o-mini
+      - STRICT_GROUNDING=true
+    secrets: [llm_api_key, database_url, docs_token]
+    ports: ["8000:8000"]
+    networks: [frontend, backend]
+    deploy:
+      replicas: 2
+      update_config: {parallelism: 1, delay: 10s, order: start-first, failure_action: rollback}
+      rollback_config: {parallelism: 1, order: stop-first}
+      restart_policy: {condition: on-failure, max_attempts: 5}
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      - POSTGRES_USER=app
+      - POSTGRES_DB=app
+      - POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password
+    secrets: [postgres_password]
+    configs:
+      - source: db_init
+        target: /docker-entrypoint-initdb.d/init.sql
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [backend]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.labels.db == true]
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yml
+    ports: ["9090:9090"]
+    networks: [backend]
+  grafana:
+    image: grafana/grafana:11.3.1
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD__FILE=/run/secrets/grafana_password
+    secrets: [grafana_password]
+    configs:
+      - source: grafana_datasource
+        target: /etc/grafana/provisioning/datasources/datasource.yml
+      - source: grafana_dashboards
+        target: /etc/grafana/provisioning/dashboards/dashboards.yml
+      - source: grafana_dashboard
+        target: /var/lib/grafana/dashboards/app.json
+    ports: ["3000:3000"]
+    networks: [backend]
+networks:
+  frontend: {driver: overlay}
+  backend: {driver: overlay, internal: true}
+volumes:
+  pgdata: {}
+secrets:
+  llm_api_key: {external: true}
+  postgres_password: {external: true}
+  database_url: {external: true}
+  docs_token: {external: true}
+  grafana_password: {external: true}
+configs:
+  db_init: {file: ./db/init.sql}
+  prometheus: {file: ./monitoring/prometheus.yml}
+  grafana_datasource: {file: ./monitoring/grafana/provisioning/datasources/datasource.yml}
+  grafana_dashboards: {file: ./monitoring/grafana/provisioning/dashboards/dashboards.yml}
+  grafana_dashboard: {file: ./monitoring/grafana/dashboards/app.json}

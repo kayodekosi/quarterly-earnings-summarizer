@@ -1,0 +1,102 @@
+# Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
+"""Quarterly Earnings Summarizer - API service (proposed project, starter code)."""
+import logging
+import time
+import uuid
+from pathlib import Path
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
+from prometheus_client import Counter, Histogram, make_asgi_app
+from pydantic import BaseModel, Field
+
+from .config import env, flag
+from .guardrails import Refusal, check_input, check_output, redact
+from .llm import LLMClient
+from .retrieval import make_store
+
+log = logging.getLogger("app")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+
+ROOT = Path(__file__).resolve().parent
+SYSTEM_PROMPT = (ROOT / "prompt.txt").read_text(encoding="utf-8")
+STRICT = flag("STRICT_GROUNDING", True)
+
+app = FastAPI(title="Quarterly Earnings Summarizer", version="0.1.0", description="Turn raw earnings PDFs into short executive briefs.")
+app.mount("/metrics", make_asgi_app())
+REQUESTS = Counter("app_requests_total", "Requests by endpoint and outcome", ["endpoint", "outcome"])
+LATENCY = Histogram("app_request_seconds", "Request latency in seconds", ["endpoint"])
+REFUSALS = Counter("app_refusals_total", "Guardrail refusals by reason", ["reason"])
+
+store = make_store(env("DATABASE_URL"))
+_llm = None
+
+
+def get_llm():
+    global _llm
+    if _llm is None and env("LLM_BASE_URL"):
+        _llm = LLMClient(env("LLM_BASE_URL"), env("LLM_API_KEY"), env("LLM_MODEL", "gpt-4o-mini"))
+    return _llm
+
+
+class AskIn(BaseModel):
+    question: str = Field(min_length=1, max_length=8000)
+    top_k: int = Field(default=4, ge=1, le=10)
+
+
+class DocIn(BaseModel):
+    id: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=20000)
+    source: str = ""
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "documents": store.count(), "llm": bool(env("LLM_BASE_URL"))}
+
+
+@app.post("/ask")
+def ask(body: AskIn):
+    t0, rid = time.perf_counter(), uuid.uuid4().hex[:8]
+    try:
+        question = check_input(body.question)
+        passages = store.search(question, body.top_k)
+        sources = [{"id": p.id, "source": p.source, "score": round(p.score, 3)} for p in passages]
+        context = "\n\n".join(f"[{i + 1}] {p.text}" for i, p in enumerate(passages)) or "(no relevant passages found)"
+        llm = get_llm()
+        if llm is None:
+            answer = "The language model is not configured (set LLM_BASE_URL). Most relevant passages:\n" + context
+        else:
+            if STRICT and not passages:
+                raise Refusal("ungrounded", "I don't have enough information in my sources to answer that reliably.")
+            answer = llm.chat(SYSTEM_PROMPT, f"Context:\n{context}\n\nQuestion: {question}\n\nAnswer using only the context and cite passages like [1].")
+        answer = check_output(answer, sources, STRICT and llm is not None)
+        REQUESTS.labels("ask", "ok").inc()
+        log.info("ask rid=%s ok sources=%d", rid, len(sources))
+        return {"answer": answer, "sources": sources, "refused": False, "request_id": rid}
+    except Refusal as r:
+        REQUESTS.labels("ask", "refused").inc()
+        REFUSALS.labels(r.reason).inc()
+        log.info("ask rid=%s refused reason=%s q=%s", rid, r.reason, redact(body.question)[:80])
+        return {"answer": r.message, "sources": [], "refused": True, "reason": r.reason, "request_id": rid}
+    except Exception:
+        REQUESTS.labels("ask", "error").inc()
+        log.exception("ask rid=%s failed", rid)
+        raise HTTPException(status_code=502, detail="The model call failed. Try again shortly.")
+    finally:
+        LATENCY.labels("ask").observe(time.perf_counter() - t0)
+
+
+@app.post("/documents")
+def add_document(doc: DocIn, x_docs_token: str = Header(default="")):
+    token = env("DOCS_TOKEN")
+    if not token or x_docs_token != token:
+        raise HTTPException(status_code=403, detail="Adding documents needs the DOCS_TOKEN.")
+    store.add(doc.id, doc.text, doc.source)
+    REQUESTS.labels("documents", "ok").inc()
+    return {"ok": True, "documents": store.count()}
+
+
+@app.get("/")
+def home():
+    return FileResponse(ROOT.parent / "web" / "index.html")
