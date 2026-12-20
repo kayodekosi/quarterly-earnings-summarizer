@@ -2,7 +2,7 @@
 
 > Turn raw earnings PDFs into short executive briefs.
 
-**Status: proposed project - starter code.** This repository is the starting point for a planned project prepared for a job application. The service runs end to end, but it is not a finished product and claims no users or results.
+**Status: proposed project - starter code.** This repository is the foundation of a planned project. The service already runs end to end, but it is an early version: it is not a finished product and claims no users or results.
 
 ## What it does
 
