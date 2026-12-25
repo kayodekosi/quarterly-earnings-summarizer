@@ -210,6 +210,24 @@ flowchart LR
 
 The one-time set-up of Azure, Aiven and the hub's **Control room > deploy settings** is in `docs/DEPLOY_FREE.md`. Unticked, the same button only pushes the code.
 
+### Room on the server: pause, resume, monitoring
+
+The free server has about 1 GB of memory, enough for 2-3 projects running at once (monitoring adds about 300 MB per project). You can host as many as you like and keep only the ones you are showing running:
+
+```mermaid
+flowchart LR
+  B["Hub: Pause / Resume<br/>Monitoring on / off"] -->|"saved as the wish"| H["Agents Hub"]
+  S["Server reporter<br/>every 2 minutes"] -->|"memory + state"| H
+  H -->|"the wish"| S
+  S -->|"scales only this<br/>project's services"| P(["Project paused<br/>or running"])
+```
+
+- **Control room > hosting** lists every hosted project with its state and memory, and a bar of how full the server is. **Project code > Host it** shows the same for one project.
+- **Pause** frees all of the project's memory and keeps the code, documents and settings. **Resume** starts it again (a temporary Cloudflare link then changes; the hub shows the new one).
+- **Monitoring on / off** switches this project's Grafana and Prometheus (about 300 MB).
+- Before a deploy, the panel warns when the server is nearly full and offers to pause another project first.
+- The server carries out each button at its next check-in, within 2 minutes. A deploy while the project is paused leaves it paused.
+
 ## 10. Load documents into the live site
 
 The live site starts empty and keeps its documents in the database, so you load them **once** (and again only when you add new ones).

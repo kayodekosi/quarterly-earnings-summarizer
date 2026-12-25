@@ -57,7 +57,7 @@ def test_documents_need_token(monkeypatch):
 
 def test_search_falls_back_to_the_vector_store(monkeypatch):
     monkeypatch.delenv("SEARCH_URL", raising=False)
-    r = client().get("/search", params={"q": "Quarterly Earnings Summarizer"})
+    r = client().get("/search", params={"q": "Quarterly Earnings Summarizer"})   # every project's sample documents describe the project by its title
     assert r.status_code == 200 and r.json()["backend"] == "vector-store" and r.json()["results"]
 
 
