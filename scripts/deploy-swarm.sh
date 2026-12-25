@@ -64,12 +64,15 @@ case "$TUNNEL" in
 esac
 # Ports on the server itself: off by default (the tunnel is the way in); on with PUBLISH_PORTS=1, and always when there is no tunnel
 if [ "$TUNNEL" = none ] || [ -n "$(printenv PUBLISH_PORTS || true)" ]; then EXTRA+=(-c deploy/ports.yml); echo "Publishing ports ${APP_PORT:-8000} (app), ${GRAFANA_PORT:-3000} (Grafana), ${PROMETHEUS_PORT:-9090} (Prometheus)"; fi
+# config files: a new name whenever their content changes (Docker cannot update a config in place)
+export CONFIG_VERSION="$(cat db/init.sql monitoring/prometheus.yml monitoring/swarm/grafana-datasource.yml monitoring/grafana/provisioning/dashboards/dashboards.yml monitoring/grafana/dashboards/app.json 2>/dev/null | sha256sum | cut -c1-10)"
 docker stack deploy --with-registry-auth -c docker-stack.yml "${EXTRA[@]}" "$STACK"
 echo "Deployed stack $STACK. Check: docker stack services $STACK"
 # Tell the Agents Hub the public link and memory, now and every 2 minutes, and carry out its Hosting buttons (scripts/report-link.sh)
 bash scripts/report-link.sh "$STACK" setup || true
 # Remove this project's old secrets (in-use ones are kept by Docker); give the update a moment first
-( sleep 60; docker secret ls --format '{{.Name}}' | grep "^${STACK}_" | while read -r old; do docker secret rm "$old" >/dev/null 2>&1 || true; done ) >/dev/null 2>&1 &
+( sleep 60; docker secret ls --format '{{.Name}}' | grep "^${STACK}_" | while read -r old; do docker secret rm "$old" >/dev/null 2>&1 || true; done
+  docker config ls --format '{{.Name}}' | grep "^${STACK}_" | grep -v "_${CONFIG_VERSION}$" | while read -r old; do docker config rm "$old" >/dev/null 2>&1 || true; done ) >/dev/null 2>&1 &
 if [ "$TUNNEL" = quick ]; then
   echo "Waiting for the public link..."
   for i in $(seq 1 30); do

@@ -91,9 +91,11 @@ secrets:
   search_url: {external: true, name: "${SEARCH_URL_SECRET:-quarterly-earnings-summarizer_search_url}"}
   stream_url: {external: true, name: "${STREAM_URL_SECRET:-quarterly-earnings-summarizer_stream_url}"}
   ops_key: {external: true, name: "${OPS_KEY_SECRET:-quarterly-earnings-summarizer_ops_key}"}
+# Docker never changes a stored config: each name carries CONFIG_VERSION (a fingerprint of these files, set by deploy-swarm.sh),
+# so a changed file becomes a new config instead of failing the deploy
 configs:
-  db_init: {file: ./db/init.sql}
-  prometheus: {file: ./monitoring/prometheus.yml}
-  grafana_datasource: {file: ./monitoring/swarm/grafana-datasource.yml}   # Prometheus under /ops/prometheus on the server
-  grafana_dashboards: {file: ./monitoring/grafana/provisioning/dashboards/dashboards.yml}
-  grafana_dashboard: {file: ./monitoring/grafana/dashboards/app.json}
+  db_init: {file: ./db/init.sql, name: "quarterly-earnings-summarizer_db_init_${CONFIG_VERSION:-1}"}
+  prometheus: {file: ./monitoring/prometheus.yml, name: "quarterly-earnings-summarizer_prometheus_${CONFIG_VERSION:-1}"}
+  grafana_datasource: {file: ./monitoring/swarm/grafana-datasource.yml, name: "quarterly-earnings-summarizer_grafana_datasource_${CONFIG_VERSION:-1}"}   # Prometheus under /ops/prometheus
+  grafana_dashboards: {file: ./monitoring/grafana/provisioning/dashboards/dashboards.yml, name: "quarterly-earnings-summarizer_grafana_dashboards_${CONFIG_VERSION:-1}"}
+  grafana_dashboard: {file: ./monitoring/grafana/dashboards/app.json, name: "quarterly-earnings-summarizer_grafana_dashboard_${CONFIG_VERSION:-1}"}
