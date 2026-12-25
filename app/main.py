@@ -113,6 +113,36 @@ def ask(body: AskIn):
         LATENCY.labels("ask").observe(time.perf_counter() - t0)
 
 
+def seed_if_empty() -> int:
+    """The first start with no documents loads the project's own sample documents (data/, one passage per paragraph,
+    like ingest/load_docs.py), so a new live site can answer straight away. AUTO_SEED=0 turns this off."""
+    if env("AUTO_SEED", "1") == "0":
+        return 0
+    try:
+        if store.count():
+            return 0
+        n = 0
+        for f in sorted((ROOT.parent / "data").glob("*")):
+            if f.suffix not in (".md", ".txt"):
+                continue
+            for i, para in enumerate(p.strip() for p in f.read_text(encoding="utf-8").split("\n\n")):
+                if len(para) < 20:
+                    continue
+                store.add(f"{f.stem}-{i}", para, f.name)
+                search.index(f"{f.stem}-{i}", para, f.name)
+                n += 1
+        log.info("loaded %d sample passages from data/ (the store was empty)", n)
+        return n
+    except Exception as e:                      # never stops the app from starting
+        log.warning("could not load the sample documents: %s", e)
+        return 0
+
+
+@app.on_event("startup")
+def _seed() -> None:
+    seed_if_empty()
+
+
 @app.post("/documents")
 def add_document(doc: DocIn, x_docs_token: str = Header(default="")):
     token = env("DOCS_TOKEN")

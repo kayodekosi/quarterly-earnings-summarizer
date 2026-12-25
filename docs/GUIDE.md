@@ -230,7 +230,7 @@ flowchart LR
 
 ## 10. Load documents into the live site
 
-The live site starts empty and keeps its documents in the database, so you load them **once** (and again only when you add new ones).
+On its first start, the live site loads the project's sample documents from `data/` by itself (the status pill then shows how many passages it has), and keeps them in the database. Use these steps to add **your own** documents (set the repository variable `AUTO_SEED` to `0` if you want it to start empty).
 
 ```mermaid
 flowchart LR
@@ -336,7 +336,7 @@ Rights are given in the hub's **Control room > users**, limited to the projects 
 | `Name or service not known` when starting | `.env` still points at Docker or vLLM | Set the lines in [section 5](#5-your-settings-env) |
 | `Address already in use` / `/health` shows just "OK" | Another program uses port 8000 | Use `--port 8001` |
 | `403 Forbidden` when loading documents | The app and the loader have different `DOCS_TOKEN`s | Start the app with `set -a; source .env; set +a; uvicorn ...` and load again |
-| "I don't have enough information in my sources" | No documents loaded (or the question is not covered) | Load the documents ([section 6](#6-run-it-on-your-pc) or [10](#10-load-documents-into-the-live-site)) |
+| "I don't have enough information in my sources" | The question is not covered by the documents (the status pill shows how many passages there are) | Ask about the project, or add documents ([section 6](#6-run-it-on-your-pc) or [10](#10-load-documents-into-the-live-site)) |
 | "The model call failed" / live page "Request failed." | The AI address or key is wrong | `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` in `.env`; on the server: GitHub secrets, then run deploy |
 | Source Control says "no Git repository" | You opened a downloaded zip | Open the clone ([section 4](#4-get-the-code-into-vs-code)) |
 | Push rejected ("fetch first") | GitHub has newer changes | `git pull`, then Sync again |
