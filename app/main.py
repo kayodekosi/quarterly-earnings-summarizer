@@ -1,6 +1,8 @@
 # Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
 """Quarterly Earnings Summarizer - API service (proposed project, starter code)."""
+import json
 import logging
+import re
 import time
 import uuid
 from pathlib import Path
@@ -13,6 +15,7 @@ from pydantic import BaseModel, Field
 from .config import env, flag
 from .guardrails import Refusal, check_input, check_output, redact
 from .llm import LLMClient
+from . import events, ops, search
 from .retrieval import make_store
 
 log = logging.getLogger("app")
@@ -24,6 +27,7 @@ STRICT = flag("STRICT_GROUNDING", True)
 
 app = FastAPI(title="Quarterly Earnings Summarizer", version="0.1.0", description="Turn raw earnings PDFs into short executive briefs.")
 app.mount("/metrics", make_asgi_app())
+app.include_router(ops.router)   # /ops/grafana/, /ops/prometheus/: only with a ticket from the Agents Hub (app/ops.py)
 REQUESTS = Counter("app_requests_total", "Requests by endpoint and outcome", ["endpoint", "outcome"])
 LATENCY = Histogram("app_request_seconds", "Request latency in seconds", ["endpoint"])
 REFUSALS = Counter("app_refusals_total", "Guardrail refusals by reason", ["reason"])
@@ -52,7 +56,27 @@ class DocIn(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "documents": store.count(), "llm": bool(env("LLM_BASE_URL"))}
+    return {"status": "ok", "documents": store.count(), "llm": bool(env("LLM_BASE_URL")), "search": search.backend(), "events": events.backend()}
+
+
+def unpack(reply: str):
+    """The prompt may ask the model for JSON {answer, chart, safety_notes}. Accept that (also inside a ```json block) or plain text,
+    and return (answer text, chart or None, safety notes or None) so the page shows words, not raw JSON."""
+    text = (reply or "").strip()
+    fenced = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, re.S)
+    if fenced:
+        text = fenced.group(1).strip()
+    if text.startswith("{"):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return reply, None, None
+        if isinstance(data, dict) and isinstance(data.get("answer"), str):
+            notes = next((data[k] for k in ("safety_notes", "safety_note", "safety") if data.get(k)), None)
+            if isinstance(notes, list):
+                notes = " ".join(str(n) for n in notes)
+            return data["answer"], data.get("chart") or None, (str(notes) if notes else None)
+    return reply, None, None
 
 
 @app.post("/ask")
@@ -70,10 +94,11 @@ def ask(body: AskIn):
             if STRICT and not passages:
                 raise Refusal("ungrounded", "I don't have enough information in my sources to answer that reliably.")
             answer = llm.chat(SYSTEM_PROMPT, f"Context:\n{context}\n\nQuestion: {question}\n\nAnswer using only the context and cite passages like [1].")
+        answer, chart, notes = unpack(answer)
         answer = check_output(answer, sources, STRICT and llm is not None)
         REQUESTS.labels("ask", "ok").inc()
         log.info("ask rid=%s ok sources=%d", rid, len(sources))
-        return {"answer": answer, "sources": sources, "refused": False, "request_id": rid}
+        return {"answer": answer, "chart": chart, "safety_notes": notes, "sources": sources, "refused": False, "request_id": rid}
     except Refusal as r:
         REQUESTS.labels("ask", "refused").inc()
         REFUSALS.labels(r.reason).inc()
@@ -93,8 +118,23 @@ def add_document(doc: DocIn, x_docs_token: str = Header(default="")):
     if not token or x_docs_token != token:
         raise HTTPException(status_code=403, detail="Adding documents needs the DOCS_TOKEN.")
     store.add(doc.id, doc.text, doc.source)
+    search.index(doc.id, doc.text, doc.source)                       # OpenSearch (Aiven) when SEARCH_URL is set
+    events.publish("document.added", {"id": doc.id, "source": doc.source})  # Valkey stream when STREAM_URL is set
     REQUESTS.labels("documents", "ok").inc()
     return {"ok": True, "documents": store.count()}
+
+
+@app.get("/search")
+def keyword_search(q: str, k: int = 5):
+    """Keyword search: OpenSearch when SEARCH_URL is set, otherwise the vector store."""
+    q = check_input(q) if q.strip() else ""
+    if not q:
+        raise HTTPException(status_code=400, detail="Type something to search for.")
+    hits = search.query(q, min(max(k, 1), 20))
+    if hits is None:
+        hits = [{"id": p.id, "source": p.source, "score": round(p.score, 3), "text": p.text[:300]} for p in store.search(q, k)]
+    REQUESTS.labels("search", "ok").inc()
+    return {"backend": search.backend(), "results": hits}
 
 
 @app.get("/")

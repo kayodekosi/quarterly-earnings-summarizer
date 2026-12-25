@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
+# Publishes the ports on the server (laptop use, or TUNNEL=none). Choose other numbers for a second project on the same swarm:
+#   APP_PORT=8010 GRAFANA_PORT=3010 PROMETHEUS_PORT=9010 PUBLISH_PORTS=1 ./scripts/deploy-swarm.sh
+version: "3.8"
+services:
+  app:
+    ports: ["${APP_PORT:-8000}:8000"]
+  grafana:
+    ports: ["${GRAFANA_PORT:-3000}:3000"]
+  prometheus:
+    ports: ["${PROMETHEUS_PORT:-9090}:9090"]

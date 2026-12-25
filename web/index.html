@@ -15,7 +15,7 @@ document.getElementById('f').onsubmit = async e => {
   const d = document.createElement('div'); d.className = 'q'; d.textContent = question; log.append(d);
   const a = document.createElement('div'); a.textContent = '...'; log.append(a);
   try { const r = await fetch('/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) }); const j = await r.json();
-    a.textContent = (j.answer || j.detail || 'No answer') + (j.sources && j.sources.length ? '\nSources: ' + j.sources.map(s => s.source || s.id).join(', ') : ''); }
+    a.textContent = (j.answer || j.detail || 'No answer') + (j.safety_notes ? '\nNote: ' + j.safety_notes : '') + (j.sources && j.sources.length ? '\nSources: ' + j.sources.map(s => s.source || s.id).join(', ') : ''); }
   catch (err) { a.textContent = 'Request failed.'; }
 };
 </script></body></html>

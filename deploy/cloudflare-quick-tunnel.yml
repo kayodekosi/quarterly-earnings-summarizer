@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
+# Quick Cloudflare Tunnel: no account or domain needed. Gives a random https://<words>.trycloudflare.com link that changes when the tunnel restarts.
+# Good for demos; use the named tunnel (cloudflare-tunnel.yml) for a fixed link. Find the link: ./scripts/tunnel-url.sh
+version: "3.8"
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate --url http://app:8000
+    networks: [frontend]
+    deploy:
+      replicas: 1
+      restart_policy: {condition: any}

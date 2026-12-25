@@ -1,0 +1,100 @@
+# Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
+# Deploys the stack to your own Docker Swarm server over SSH. Run it from GitHub: Actions > deploy > Run workflow.
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   SWARM_HOST, SWARM_USER, SWARM_SSH_KEY (private key), LLM_API_KEY, GRAFANA_PASSWORD, and POSTGRES_PASSWORD or EXTERNAL_DATABASE_URL
+#   optional: CLOUDFLARE_TUNNEL_TOKEN (fixed link), LLM_BASE_URL, LLM_MODEL, SEARCH_URL (Aiven OpenSearch), STREAM_URL (Aiven Valkey),
+#             DATABASE_ADMIN_URL (the server's admin link: the project's database is then created on the first deploy),
+#             DOCS_TOKEN (your own value, used by make seed / POST /documents), PUBLIC_URL (the fixed link of a named tunnel, e.g. https://omics.example.com)
+#   set by the hub's Push to GitHub: HUB_DEPLOY_TOKEN (the server reports its public link to the hub with it), and - when the superadmin has filled
+#   in Control room -> deploy settings - all of the above, so hosting a project is one click: Project code > Push & deploy (automatic deploys), or Run workflow by hand
+# Repository variables: SMALL_SERVER=1 for 1 GB free VMs (one API replica, no optional extras); MONITORING_REPLICAS=0 to leave out Prometheus and Grafana.
+# Only the repositories where you run this workflow are hosted; each becomes its own stack on the shared swarm.
+# Set the repository variable AUTO_DEPLOY=true to deploy after every successful ci run on main.
+name: deploy
+on:
+  workflow_dispatch:
+    inputs:
+      tunnel:
+        description: "Public link: auto (named if CLOUDFLARE_TUNNEL_TOKEN is set, else quick), named, quick or none"
+        default: auto
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  packages: read
+concurrency: deploy
+jobs:
+  deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && vars.AUTO_DEPLOY == 'true') }}
+    runs-on: ubuntu-latest
+    env:
+      STACK: quarterly-earnings-summarizer
+      HUB_URL: "https://agents-hub.zkay.workers.dev"
+      HUB_AGENT: "demo-company-4436231421-4"
+      HUB_DEPLOY_TOKEN: ${{ secrets.HUB_DEPLOY_TOKEN }}
+      SWARM_HOST: ${{ secrets.SWARM_HOST }}
+      SWARM_USER: ${{ secrets.SWARM_USER }}
+    steps:
+      - name: Tell the hub (deploying)
+        if: ${{ always() && env.HUB_DEPLOY_TOKEN != '' && env.HUB_URL != '' }}
+        run: |
+          msg="Deploying to the server: downloading the app, preparing the database, starting the services."
+          curl -fsS -m 15 -X POST "$HUB_URL/api/deploy-link" -H "authorization: Bearer $HUB_DEPLOY_TOKEN" -H 'content-type: application/json' \
+            -d "{\"agent\":\"$HUB_AGENT\",\"status\":\"deploying\",\"message\":\"$msg\"}" >/dev/null || echo "Could not reach the hub (the deployment itself is not affected)."
+      - uses: actions/checkout@v4
+      - name: SSH key
+        id: key
+        run: |
+          test -n "$SWARM_HOST" && test -n "$SWARM_USER" || { echo "Add the SWARM_HOST and SWARM_USER secrets first."; exit 1; }
+          mkdir -p ~/.ssh && printf '%s\n' "${{ secrets.SWARM_SSH_KEY }}" > ~/.ssh/id && chmod 600 ~/.ssh/id
+          ssh-keyscan -H "$SWARM_HOST" >> ~/.ssh/known_hosts 2>/dev/null
+      - name: Copy the stack files
+        id: copy
+        run: |
+          ssh -i ~/.ssh/id "$SWARM_USER@$SWARM_HOST" "mkdir -p ~/apps/$STACK"
+          tar czf - docker-stack.yml deploy db monitoring scripts | ssh -i ~/.ssh/id "$SWARM_USER@$SWARM_HOST" "tar xzf - -C ~/apps/$STACK"
+      - name: Deploy
+        id: run
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          GRAFANA_PASSWORD: ${{ secrets.GRAFANA_PASSWORD }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          EXTERNAL_DATABASE_URL: ${{ secrets.EXTERNAL_DATABASE_URL }}
+          DATABASE_ADMIN_URL: ${{ secrets.DATABASE_ADMIN_URL }}
+          DOCS_TOKEN: ${{ secrets.DOCS_TOKEN }}
+          OPS_KEY: ${{ secrets.OPS_KEY }}
+          SEARCH_URL: ${{ secrets.SEARCH_URL }}
+          STREAM_URL: ${{ secrets.STREAM_URL }}
+          SMALL_SERVER: ${{ vars.SMALL_SERVER }}
+          MONITORING_REPLICAS: ${{ vars.MONITORING_REPLICAS }}
+          # live link: the server reports its public link to the Agents Hub, shown under "Project code" (set up by the push)
+          HUB_URL: "https://agents-hub.zkay.workers.dev"
+          HUB_AGENT: "demo-company-4436231421-4"
+          HUB_DEPLOY_TOKEN: ${{ secrets.HUB_DEPLOY_TOKEN }}
+          PUBLIC_URL: ${{ secrets.PUBLIC_URL }}
+          TUNNEL: ${{ inputs.tunnel || 'auto' }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail   # a failure on the server fails this step (the output still goes to the log)
+          # secrets go over the SSH connection as input, never on a command line
+          {
+            for v in LLM_API_KEY POSTGRES_PASSWORD GRAFANA_PASSWORD CLOUDFLARE_TUNNEL_TOKEN LLM_BASE_URL LLM_MODEL EXTERNAL_DATABASE_URL DATABASE_ADMIN_URL DOCS_TOKEN OPS_KEY SEARCH_URL STREAM_URL SMALL_SERVER MONITORING_REPLICAS TUNNEL HUB_URL HUB_AGENT HUB_DEPLOY_TOKEN PUBLIC_URL; do
+              [ -n "${!v}" ] && printf 'export %s=%q\n' "$v" "${!v}"
+            done
+            printf 'export VLLM_REPLICAS=%q\n' "${VLLM_REPLICAS:-0}"
+            printf 'echo %q | docker login ghcr.io -u %q --password-stdin >/dev/null\n' "$GHCR_TOKEN" "$GHCR_USER"
+            echo "cd ~/apps/$STACK && bash scripts/deploy-swarm.sh $STACK"
+          } | ssh -i ~/.ssh/id "$SWARM_USER@$SWARM_HOST" bash -s | tee deploy.log
+          grep -o 'Public link: .*' deploy.log | tail -1 | sed 's/^/### /' >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Tell the hub (deploy failed)
+        if: ${{ failure() && env.HUB_DEPLOY_TOKEN != '' && env.HUB_URL != '' }}
+        run: |
+          msg="Deploy failed while $([ '${{ steps.key.outcome }}' = failure ] && echo 'connecting to the server (check SWARM_HOST and the SSH key)' || { [ '${{ steps.copy.outcome }}' = failure ] && echo 'copying the files to the server' || echo 'starting the app on the server'; }). $(grep -hE '^(Could not|Missing|No free|The database name|Add the SWARM|TUNNEL must)' deploy.log 2>/dev/null | tail -1 | tr -d '\\\\"' | cut -c1-160) Open GitHub, Actions, deploy for the log."
+          curl -fsS -m 15 -X POST "$HUB_URL/api/deploy-link" -H "authorization: Bearer $HUB_DEPLOY_TOKEN" -H 'content-type: application/json' \
+            -d "{\"agent\":\"$HUB_AGENT\",\"status\":\"failed\",\"message\":\"$msg\"}" >/dev/null || echo "Could not reach the hub (the deployment itself is not affected)."

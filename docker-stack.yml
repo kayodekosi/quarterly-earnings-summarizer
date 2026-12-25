@@ -1,19 +1,20 @@
 # Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
-# Docker Swarm stack: ./scripts/deploy-swarm.sh   (or: docker stack deploy -c docker-stack.yml quarterly-earnings-summarizer)
+# Docker Swarm stack: ./scripts/deploy-swarm.sh   (it creates the per-project secrets <stack>_..., then runs docker stack deploy)
+# Several projects can share one swarm: each is its own stack with its own networks, volumes and secrets, and nothing publishes ports here
+# (the Cloudflare tunnel gives the public link; deploy/ports.yml publishes ports when PUBLISH_PORTS=1).
 version: "3.8"
 services:
   app:
-    image: ghcr.io/your-github-user/quarterly-earnings-summarizer:latest
+    image: ghcr.io/kayodekosi/quarterly-earnings-summarizer:latest
     environment:
       - DATABASE_URL_FILE=/run/secrets/database_url
-      - LLM_BASE_URL=https://openrouter.ai/api/v1
-      - LLM_MODEL=openai/gpt-4o-mini
+      - LLM_BASE_URL=${LLM_BASE_URL:-https://openrouter.ai/api/v1}
+      - LLM_MODEL=${LLM_MODEL:-openai/gpt-4o-mini}
       - STRICT_GROUNDING=true
-    secrets: [llm_api_key, database_url, docs_token]
-    ports: ["8000:8000"]
+    secrets: [llm_api_key, database_url, docs_token, search_url, stream_url, ops_key]   # ops_key: monitoring links from the Agents Hub (app/ops.py)
     networks: [frontend, backend]
     deploy:
-      replicas: 2
+      replicas: ${APP_REPLICAS:-2}
       update_config: {parallelism: 1, delay: 10s, order: start-first, failure_action: rollback}
       rollback_config: {parallelism: 1, order: stop-first}
       restart_policy: {condition: on-failure, max_attempts: 5}
@@ -32,20 +33,31 @@ services:
     volumes: [pgdata:/var/lib/postgresql/data]
     networks: [backend]
     deploy:
-      replicas: 1
+      replicas: ${DB_REPLICAS:-1}   # 0 when the database is a managed service (EXTERNAL_DATABASE_URL, e.g. Azure Database for PostgreSQL)
       placement:
         constraints: [node.labels.db == true]
   prometheus:
     image: prom/prometheus:v2.55.1
+    # served under /ops/prometheus/, reached only through the app's monitoring doorway (a ticket from the Agents Hub); no public port
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=7d", "--web.external-url=/ops/prometheus/", "--web.route-prefix=/ops/prometheus"]
     configs:
       - source: prometheus
         target: /etc/prometheus/prometheus.yml
-    ports: ["9090:9090"]
     networks: [backend]
+    deploy:
+      replicas: ${MONITORING_REPLICAS:-1}
   grafana:
     image: grafana/grafana:11.3.1
     environment:
       - GF_SECURITY_ADMIN_PASSWORD__FILE=/run/secrets/grafana_password
+      # served under /ops/grafana/ through the app's monitoring doorway: only people the Agents Hub lets in reach it, and they see the
+      # dashboards straight away (viewer); sign in as admin (GRAFANA_PASSWORD) to change them
+      - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s/ops/grafana/
+      - GF_SERVER_SERVE_FROM_SUB_PATH=true
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
     secrets: [grafana_password]
     configs:
       - source: grafana_datasource
@@ -54,22 +66,34 @@ services:
         target: /etc/grafana/provisioning/dashboards/dashboards.yml
       - source: grafana_dashboard
         target: /var/lib/grafana/dashboards/app.json
-    ports: ["3000:3000"]
     networks: [backend]
+    deploy:
+      replicas: ${MONITORING_REPLICAS:-1}
+  worker:
+    image: ghcr.io/kayodekosi/quarterly-earnings-summarizer:latest
+    command: python -m worker.consumer
+    secrets: [stream_url]
+    networks: [frontend]
+    deploy:
+      replicas: ${WORKER_REPLICAS:-0}   # 1 when STREAM_URL is set (events on a Valkey stream)
+      restart_policy: {condition: on-failure, delay: 10s}
 networks:
   frontend: {driver: overlay}
   backend: {driver: overlay, internal: true}
 volumes:
   pgdata: {}
 secrets:
-  llm_api_key: {external: true}
-  postgres_password: {external: true}
-  database_url: {external: true}
-  docs_token: {external: true}
-  grafana_password: {external: true}
+  llm_api_key: {external: true, name: "${LLM_API_KEY_SECRET:-quarterly-earnings-summarizer_llm_api_key}"}
+  postgres_password: {external: true, name: "${POSTGRES_PASSWORD_SECRET:-quarterly-earnings-summarizer_postgres_password}"}
+  database_url: {external: true, name: "${DATABASE_URL_SECRET:-quarterly-earnings-summarizer_database_url}"}
+  docs_token: {external: true, name: "${DOCS_TOKEN_SECRET:-quarterly-earnings-summarizer_docs_token}"}
+  grafana_password: {external: true, name: "${GRAFANA_PASSWORD_SECRET:-quarterly-earnings-summarizer_grafana_password}"}
+  search_url: {external: true, name: "${SEARCH_URL_SECRET:-quarterly-earnings-summarizer_search_url}"}
+  stream_url: {external: true, name: "${STREAM_URL_SECRET:-quarterly-earnings-summarizer_stream_url}"}
+  ops_key: {external: true, name: "${OPS_KEY_SECRET:-quarterly-earnings-summarizer_ops_key}"}
 configs:
   db_init: {file: ./db/init.sql}
   prometheus: {file: ./monitoring/prometheus.yml}
-  grafana_datasource: {file: ./monitoring/grafana/provisioning/datasources/datasource.yml}
+  grafana_datasource: {file: ./monitoring/swarm/grafana-datasource.yml}   # Prometheus under /ops/prometheus on the server
   grafana_dashboards: {file: ./monitoring/grafana/provisioning/dashboards/dashboards.yml}
   grafana_dashboard: {file: ./monitoring/grafana/dashboards/app.json}

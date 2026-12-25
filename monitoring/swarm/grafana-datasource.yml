@@ -1,0 +1,9 @@
+# Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
+# Grafana's data source on the server (docker-stack.yml): there Prometheus is served under /ops/prometheus (monitoring links)
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090/ops/prometheus
+    isDefault: true

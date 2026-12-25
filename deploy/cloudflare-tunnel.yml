@@ -1,0 +1,15 @@
+# Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE.
+# Named Cloudflare Tunnel (free Cloudflare account + a domain on Cloudflare): a fixed link such as https://quarterly-earnings-summarizer.your-domain.com
+# Used by scripts/deploy-swarm.sh when CLOUDFLARE_TUNNEL_TOKEN is set. Create the tunnel in Cloudflare: Zero Trust > Networks > Tunnels > Create (Cloudflared),
+# copy its token, and add a public hostname pointing to http://app:8000 (optionally grafana.your-domain.com -> http://grafana:3000).
+version: "3.8"
+services:
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN}
+    networks: [frontend, backend]
+    deploy:
+      replicas: 1
+      restart_policy: {condition: any}
