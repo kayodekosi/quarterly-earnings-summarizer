@@ -1,21 +1,143 @@
 <!doctype html>
 <!-- Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE. -->
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quarterly Earnings Summarizer</title>
-<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;color:#222}h1{font-size:1.4rem}.note{color:#666;font-size:.9rem}
-#log{border:1px solid #ddd;border-radius:8px;padding:1rem;min-height:200px;margin:1rem 0;white-space:pre-wrap}.q{font-weight:600;margin-top:.8rem}
-form{display:flex;gap:.5rem}input{flex:1;padding:.6rem;border:1px solid #ccc;border-radius:6px}button{padding:.6rem 1rem;border:0;border-radius:6px;background:#0d7377;color:#fff}
-footer{color:#999;font-size:.8rem;margin-top:2rem;text-align:center}</style></head>
-<body><h1>Quarterly Earnings Summarizer</h1><p class="note">Proposed project - starter code. Answers come only from the loaded documents.</p>
-<div id="log"></div><form id="f"><input id="q" placeholder="Explain Quarterly Earnings Summarizer in simple words" autocomplete="off"><button>Ask</button></form>
-<footer>&copy; 2026 Kayode Okosi</footer>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quarterly Earnings Summarizer</title><meta name="description" content="Turn raw earnings PDFs into short executive briefs.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%230d9488'/%3E%3Cstop offset='1' stop-color='%237c3aed'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#f6f7fb;--ink:#14161f;--muted:#5b6175;--card:rgba(255,255,255,.78);--line:rgba(20,22,31,.09);--a1:#0d9488;--a2:#7c3aed;--a3:#2563eb;--soft:#eef2ff;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--shadow:0 20px 50px -20px rgba(30,27,75,.25)}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0d14;--ink:#eef0f7;--muted:#9aa1b8;--card:rgba(22,25,38,.72);--line:rgba(255,255,255,.09);--soft:#1b1f33;--shadow:0 20px 50px -20px rgba(0,0,0,.7)}}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;line-height:1.55;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:-20vmax;z-index:-1;background:radial-gradient(40vmax 40vmax at 15% 10%,rgba(13,148,136,.22),transparent 60%),radial-gradient(35vmax 35vmax at 85% 15%,rgba(124,58,237,.2),transparent 60%),radial-gradient(40vmax 40vmax at 60% 100%,rgba(37,99,235,.16),transparent 60%);animation:drift 24s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(-3vmax,2vmax,0) scale(1.05)}}
+@media (prefers-reduced-motion:reduce){body::before{animation:none}}
+a{color:inherit}
+.wrap{max-width:920px;margin:0 auto;padding:22px 20px 40px}
+header.top{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;text-decoration:none}
+.logo{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;color:#fff;font-size:.85rem;font-weight:800;background:linear-gradient(135deg,var(--a1),var(--a2));box-shadow:0 8px 20px -8px var(--a2)}
+.navr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:.8rem;color:var(--muted);backdrop-filter:blur(10px)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}.dot.ok{background:var(--ok);box-shadow:0 0 0 4px rgba(22,163,74,.18)}.dot.bad{background:var(--bad)}
+.lnk{padding:6px 12px;border-radius:999px;text-decoration:none;font-size:.82rem;font-weight:600;border:1px solid var(--line);background:var(--card)}.lnk:hover{border-color:var(--a2)}
+.hero{padding:42px 0 22px;text-align:center}
+.badge{display:inline-block;font-size:.72rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:6px 12px;border-radius:999px;color:var(--a2);background:var(--soft);border:1px solid var(--line)}
+h1{font-size:clamp(2rem,5vw,3.1rem);line-height:1.08;margin:16px 0 10px;letter-spacing:-.02em;background:linear-gradient(120deg,var(--ink) 20%,var(--a2) 60%,var(--a1));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{font-size:1.12rem;color:var(--muted);max-width:640px;margin:0 auto}
+.card{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);backdrop-filter:blur(16px);overflow:hidden}
+#log{min-height:300px;max-height:58vh;overflow-y:auto;padding:22px;display:flex;flex-direction:column;gap:16px;scroll-behavior:smooth}
+.empty{margin:auto;text-align:center;color:var(--muted);padding:20px}
+.empty b{display:block;color:var(--ink);font-size:1.05rem;margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 14px;border-radius:999px;font:inherit;font-size:.86rem;cursor:pointer;transition:transform .15s,border-color .15s}
+.chip:hover{transform:translateY(-1px);border-color:var(--a2)}
+.msg{display:flex;gap:10px;align-items:flex-start;animation:pop .25s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(6px)}}
+.msg.me{justify-content:flex-end}
+.bubble{max-width:82%;padding:12px 16px;border-radius:18px;white-space:pre-wrap;word-wrap:break-word}
+.me .bubble{background:linear-gradient(135deg,var(--a3),var(--a2));color:#fff;border-bottom-right-radius:6px}
+.ai .bubble{background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:6px}
+.av{width:32px;height:32px;flex:none;border-radius:10px;display:grid;place-items:center;color:#fff;font-size:.72rem;font-weight:800;background:linear-gradient(135deg,var(--a1),var(--a2))}
+sup.c{font-size:.68em;font-weight:700;color:var(--a2);background:var(--soft);border-radius:6px;padding:1px 5px;margin-left:2px}
+.src{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.src span{font-size:.75rem;padding:3px 9px;border-radius:999px;background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.note{margin-top:10px;font-size:.84rem;padding:8px 12px;border-radius:10px;border-left:3px solid var(--warn);background:rgba(217,119,6,.08)}
+.refused .bubble{border-color:rgba(217,119,6,.35)}
+.err .bubble{border-color:rgba(220,38,38,.4);color:var(--bad)}
+.tools{display:flex;gap:8px;margin-top:8px}.tools button{border:0;background:none;color:var(--muted);font:inherit;font-size:.76rem;cursor:pointer;padding:0}.tools button:hover{color:var(--a2)}
+.typing span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--muted);animation:b 1s infinite ease-in-out}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+form{display:flex;gap:10px;align-items:flex-end;padding:14px;border-top:1px solid var(--line);background:var(--card)}
+textarea{flex:1;resize:none;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:14px;padding:12px 14px;font:inherit;font-size:.98rem;max-height:160px;outline:none;transition:border-color .15s,box-shadow .15s}
+textarea:focus{border-color:var(--a2);box-shadow:0 0 0 4px rgba(124,58,237,.14)}
+.send{border:0;border-radius:14px;height:46px;min-width:46px;padding:0 18px;color:#fff;font:inherit;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,var(--a1),var(--a2));box-shadow:0 10px 24px -10px var(--a2);transition:transform .15s,opacity .15s}
+.send:hover{transform:translateY(-1px)}.send:disabled{opacity:.55;cursor:wait;transform:none}
+.hint{font-size:.76rem;color:var(--muted);text-align:center;padding:0 14px 12px;background:var(--card)}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:22px}
+.f{padding:16px;border-radius:16px;background:var(--card);border:1px solid var(--line)}.f b{display:block;margin-bottom:4px}.f small{color:var(--muted)}
+footer{margin-top:30px;text-align:center;color:var(--muted);font-size:.8rem;display:flex;gap:6px 14px;justify-content:center;flex-wrap:wrap}
+@media (max-width:560px){.bubble{max-width:92%}.hero{padding-top:28px}#log{max-height:62vh}.send .t{display:none}}
+</style></head>
+<body><div class="wrap">
+<header class="top">
+  <a class="brand" href="/"><span class="logo" aria-hidden="true">QE</span><span>Quarterly Earnings Summarizer</span></a>
+  <nav class="navr"><span class="pill" id="health" title="Live status from /health"><span class="dot"></span><span>Checking…</span></span><a class="lnk" href="/docs">API docs</a></nav>
+</header>
+<section class="hero">
+  <span class="badge">Proposed project · starter code</span>
+  <h1>Quarterly Earnings Summarizer</h1>
+  <p class="tag">Turn raw earnings PDFs into short executive briefs.</p>
+</section>
+<section class="card" aria-label="Ask the project">
+  <div id="log" aria-live="polite">
+    <div class="empty" id="empty"><b>Ask anything about Quarterly Earnings Summarizer</b>Answers come only from the project's own documents, with their sources.
+      <div class="chips"><button type="button" class="chip">Explain Quarterly Earnings Summarizer in simple words</button><button type="button" class="chip">How would Quarterly Earnings Summarizer work for the organisation, step by step?</button><button type="button" class="chip">Which tools would you use to build Quarterly Earnings Summarizer, and why?</button><button type="button" class="chip">How would you test that Quarterly Earnings Summarizer works well?</button></div></div>
+  </div>
+  <form id="f"><label for="q" class="sr" style="position:absolute;left:-9999px">Your question</label>
+    <textarea id="q" rows="1" autocomplete="off" spellcheck="true">Explain Quarterly Earnings Summarizer in simple words</textarea>
+    <button class="send" id="go" aria-label="Ask"><span class="t">Ask</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </form>
+  <div class="hint">Enter to ask · Shift+Enter for a new line · the question above is ready: press Ask or change it</div>
+</section>
+<section class="feat">
+  <div class="f"><b>Grounded answers</b><small>Every answer cites the passages it used; with nothing to cite, it says so.</small></div>
+  <div class="f"><b>Built to run</b><small>FastAPI, Docker Swarm, a vector store, monitoring and automatic deploys.</small></div>
+  <div class="f"><b>Open API</b><small>Everything on this page is also an API: see <a href="/docs">API docs</a>.</small></div>
+</section>
+<footer><span>&copy; 2026 Kayode Okosi</span><span>Answers come only from the loaded documents</span><a href="/docs">API docs</a><a href="/health">Health</a></footer>
+</div>
 <script>
-const log = document.getElementById('log'), q = document.getElementById('q');
-document.getElementById('f').onsubmit = async e => {
-  e.preventDefault(); const question = q.value.trim(); if (!question) return; q.value = '';
-  const d = document.createElement('div'); d.className = 'q'; d.textContent = question; log.append(d);
-  const a = document.createElement('div'); a.textContent = '...'; log.append(a);
-  try { const r = await fetch('/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question }) }); const j = await r.json();
-    a.textContent = (j.answer || j.detail || 'No answer') + (j.safety_notes ? '\nNote: ' + j.safety_notes : '') + (j.sources && j.sources.length ? '\nSources: ' + j.sources.map(s => s.source || s.id).join(', ') : ''); }
-  catch (err) { a.textContent = 'Request failed.'; }
-};
+(function () {
+  var log = document.getElementById('log'), q = document.getElementById('q'), go = document.getElementById('go'), empty = document.getElementById('empty');
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function grow() { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 160) + 'px'; }
+  grow(); q.addEventListener('input', grow);
+  var first = true; q.addEventListener('focus', function () { if (first) { q.select(); first = false; } });
+  // answer text with [1] markers shown as small badges (built with text nodes only: nothing from the answer becomes HTML)
+  function withCites(node, text) {
+    String(text).split(/(\[\d{1,2}\])/).forEach(function (part) {
+      if (/^\[\d{1,2}\]$/.test(part)) node.appendChild(el('sup', 'c', part.slice(1, -1))); else if (part) node.appendChild(document.createTextNode(part));
+    });
+  }
+  function add(kind, build) {
+    if (empty) { empty.remove(); empty = null; }
+    var m = el('div', 'msg ' + kind); if (kind.indexOf('me') < 0) m.appendChild(el('div', 'av', 'AI'));
+    var b = el('div', 'bubble'); build(b); m.appendChild(b); log.appendChild(m); log.scrollTop = log.scrollHeight; return m;
+  }
+  async function ask(question) {
+    question = String(question || '').trim(); if (!question) return;
+    add('me', function (b) { b.textContent = question; });
+    q.value = ''; grow();
+    var wait = add('ai', function (b) { b.innerHTML = '<span class="typing" aria-label="Thinking"><span></span><span></span><span></span></span>'; });
+    go.disabled = true;
+    try {
+      var r = await fetch('/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ question: question }) });
+      var j = await r.json().catch(function () { return {}; });
+      wait.remove();
+      var text = j.answer || j.detail || (r.ok ? 'No answer.' : 'The service could not answer (error ' + r.status + ').');
+      add('ai' + (j.refused ? ' refused' : '') + (r.ok ? '' : ' err'), function (b) {
+        withCites(b, text);
+        if (j.safety_notes) b.appendChild(el('div', 'note', j.safety_notes));
+        var src = (j.sources || []).map(function (s) { return s.source || s.id; }).filter(Boolean);
+        if (src.length) { var box = el('div', 'src'); src.filter(function (s, i) { return src.indexOf(s) === i; }).forEach(function (s) { box.appendChild(el('span', '', s)); }); b.appendChild(box); }
+        var t = el('div', 'tools'), c = el('button', '', 'Copy'); c.type = 'button';
+        c.onclick = function () { navigator.clipboard && navigator.clipboard.writeText(text).then(function () { c.textContent = 'Copied'; setTimeout(function () { c.textContent = 'Copy'; }, 1500); }); };
+        t.appendChild(c); b.appendChild(t);
+      });
+    } catch (e) {
+      wait.remove(); add('ai err', function (b) { b.textContent = 'The request did not reach the service. Please try again.'; });
+    }
+    go.disabled = false; q.focus();
+  }
+  document.getElementById('f').onsubmit = function (e) { e.preventDefault(); var v = q.value; ask(v); };
+  q.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(q.value); } });
+  Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) { c.onclick = function () { q.value = c.textContent; grow(); ask(c.textContent); }; });
+  // live status pill from /health
+  fetch('/health').then(function (r) { return r.json(); }).then(function (h) {
+    var p = document.getElementById('health'), ok = h.status === 'ok';
+    p.firstChild.className = 'dot ' + (ok ? 'ok' : 'bad');
+    p.lastChild.textContent = (ok ? 'Live' : 'Degraded') + ' · ' + (h.documents || 0) + ' passages' + (h.llm ? ' · AI connected' : '');
+  }).catch(function () { var p = document.getElementById('health'); p.firstChild.className = 'dot bad'; p.lastChild.textContent = 'Offline'; });
+})();
 </script></body></html>

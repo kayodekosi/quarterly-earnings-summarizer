@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Kayode Okosi. Licensed under the MIT License - see LICENSE. -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API docs - Quarterly Earnings Summarizer</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css">
+<style>
+:root{--ink:#14161f;--muted:#5b6175;--bg:#f6f7fb;--line:rgba(20,22,31,.09);--a1:#0d9488;--a2:#7c3aed;--a3:#2563eb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+.hero{position:relative;overflow:hidden;color:#fff;background:linear-gradient(120deg,#0f172a 0%,#312e81 55%,#0d9488 120%)}
+.hero::after{content:"";position:absolute;inset:0;background:radial-gradient(40rem 20rem at 90% -10%,rgba(124,58,237,.55),transparent 60%),radial-gradient(30rem 18rem at 0% 120%,rgba(13,148,136,.5),transparent 60%);pointer-events:none}
+.in{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:28px 22px 30px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;color:#fff;text-decoration:none}
+.logo{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;font-size:.8rem;font-weight:800;background:linear-gradient(135deg,var(--a1),var(--a2))}
+.btns{display:flex;gap:8px;flex-wrap:wrap}.btns a{color:#fff;text-decoration:none;font-size:.82rem;font-weight:600;padding:7px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08)}.btns a:hover{background:rgba(255,255,255,.18)}
+.kicker{margin-top:26px;font-size:.72rem;letter-spacing:.14em;text-transform:uppercase;font-weight:700;opacity:.8}
+h1{margin:8px 0 6px;font-size:clamp(1.7rem,4vw,2.5rem);letter-spacing:-.02em}
+.tag{margin:0;max-width:720px;opacity:.85}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}.chips span{font-size:.75rem;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2)}
+#ui{max-width:1180px;margin:-14px auto 0;position:relative;z-index:2;background:#fff;border-radius:18px;box-shadow:0 24px 60px -30px rgba(30,27,75,.35);padding:6px 10px 18px}
+/* Swagger UI, restyled */
+.swagger-ui .topbar{display:none}
+.swagger-ui,.swagger-ui .info .title,.swagger-ui .opblock-tag,.swagger-ui .opblock .opblock-summary-description{font-family:inherit}
+.swagger-ui .info{margin:22px 0 10px}.swagger-ui .info .title{font-size:1.3rem}.swagger-ui .info hgroup.main a{display:none}
+.swagger-ui .scheme-container{box-shadow:none;background:transparent;padding:6px 0}
+.swagger-ui .opblock-tag{border-bottom:1px solid var(--line);font-size:1.1rem}
+.swagger-ui .opblock{border-radius:12px;box-shadow:none;margin:0 0 10px;border-width:1px}
+.swagger-ui .opblock .opblock-summary{padding:8px 10px}
+.swagger-ui .opblock .opblock-summary-method{border-radius:8px;min-width:72px;font-weight:700}
+.swagger-ui .opblock.opblock-get{background:rgba(37,99,235,.05);border-color:rgba(37,99,235,.35)}.swagger-ui .opblock.opblock-get .opblock-summary-method{background:var(--a3)}
+.swagger-ui .opblock.opblock-post{background:rgba(13,148,136,.06);border-color:rgba(13,148,136,.4)}.swagger-ui .opblock.opblock-post .opblock-summary-method{background:var(--a1)}
+.swagger-ui .opblock.opblock-delete .opblock-summary-method{background:#dc2626}
+.swagger-ui .btn{border-radius:10px}.swagger-ui .btn.execute{background:var(--a2);border-color:var(--a2)}
+.swagger-ui .btn.try-out__btn{border-color:var(--a2);color:var(--a2)}
+.swagger-ui section.models{border-radius:12px;border-color:var(--line)}
+.swagger-ui textarea,.swagger-ui input[type=text]{border-radius:8px}
+footer{max-width:1180px;margin:18px auto 30px;padding:0 22px;color:var(--muted);font-size:.8rem;display:flex;gap:6px 14px;justify-content:center;flex-wrap:wrap}
+footer a{color:inherit}
+</style></head>
+<body>
+<header class="hero"><div class="in">
+  <div class="row"><a class="brand" href="/"><span class="logo" aria-hidden="true">QE</span><span>Quarterly Earnings Summarizer</span></a>
+    <nav class="btns"><a href="/">Open the app</a><a href="/health">Health</a><a href="/openapi.json">OpenAPI JSON</a></nav></div>
+  <div class="kicker">API reference · proposed project, starter code</div>
+  <h1>Quarterly Earnings Summarizer API</h1>
+  <p class="tag">Turn raw earnings PDFs into short executive briefs.</p>
+  <div class="chips"><span>POST /ask - grounded answers</span><span>GET /search</span><span>POST /documents - needs DOCS_TOKEN</span><span>GET /health</span><span>GET /metrics</span></div>
+</div></header>
+<main id="ui"></main>
+<footer><span>&copy; 2026 Kayode Okosi · MIT License</span><span>Try any call with "Try it out", then "Execute"</span><a href="/">App</a><a href="/redoc">ReDoc view</a></footer>
+<script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>
+window.ui = SwaggerUIBundle({ url: '/openapi.json', dom_id: '#ui', deepLinking: true, docExpansion: 'list', defaultModelsExpandDepth: 0, displayRequestDuration: true, tryItOutEnabled: true, syntaxHighlight: { theme: 'nord' } });
+</script>
+</body></html>

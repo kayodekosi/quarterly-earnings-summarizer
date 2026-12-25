@@ -25,7 +25,8 @@ ROOT = Path(__file__).resolve().parent
 SYSTEM_PROMPT = (ROOT / "prompt.txt").read_text(encoding="utf-8")
 STRICT = flag("STRICT_GROUNDING", True)
 
-app = FastAPI(title="Quarterly Earnings Summarizer", version="0.1.0", description="Turn raw earnings PDFs into short executive briefs.")
+app = FastAPI(title="Quarterly Earnings Summarizer", version="0.1.0", description="Turn raw earnings PDFs into short executive briefs.\n\n© 2026 Kayode Okosi · MIT License",
+              docs_url=None, license_info={"name": "MIT"})   # /docs: the styled page below (web/docs.html)
 app.mount("/metrics", make_asgi_app())
 app.include_router(ops.router)   # /ops/grafana/, /ops/prometheus/: only with a ticket from the Agents Hub (app/ops.py)
 REQUESTS = Counter("app_requests_total", "Requests by endpoint and outcome", ["endpoint", "outcome"])
@@ -137,6 +138,12 @@ def keyword_search(q: str, k: int = 5):
     return {"backend": search.backend(), "results": hits}
 
 
-@app.get("/")
+@app.get("/", include_in_schema=False)
 def home():
     return FileResponse(ROOT.parent / "web" / "index.html")
+
+
+@app.get("/docs", include_in_schema=False)
+def docs():
+    """The API reference: Swagger UI in the project's own design (web/docs.html), reading /openapi.json."""
+    return FileResponse(ROOT.parent / "web" / "docs.html")
